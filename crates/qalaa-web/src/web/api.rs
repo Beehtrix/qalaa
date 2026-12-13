@@ -24,8 +24,7 @@ use qalaa_core::auth::token::{hash_token, new_token};
 use qalaa_core::deploy::Digest;
 use qalaa_core::role::Role;
 use qalaa_core::store::{self, ServerRecord};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::actions;
@@ -318,8 +317,32 @@ fn parse_id(raw: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(raw).map_err(|_| ApiError::NOT_FOUND)
 }
 
-fn parse_body<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
-    serde_json::from_slice(body).map_err(|_| ApiError::INVALID)
+/// Largest request body the API reads; every body here is a few short fields.
+const MAX_BODY: usize = 4096;
+
+/// Parse a JSON object with only the listed keys. Fields are read one by one with a type
+/// check, so nothing is deserialized into a caller-chosen type.
+fn parse_object(body: &[u8], allowed: &[&str]) -> Result<Map<String, Value>, ApiError> {
+    if body.len() > MAX_BODY {
+        return Err(ApiError::INVALID);
+    }
+    match serde_json::from_slice::<Value>(body) {
+        Ok(Value::Object(m)) if m.keys().all(|k| allowed.contains(&k.as_str())) => Ok(m),
+        _ => Err(ApiError::INVALID),
+    }
+}
+
+/// A string field: absent or null gives `None`, any other type is rejected.
+fn str_field(m: &Map<String, Value>, key: &str) -> Result<Option<String>, ApiError> {
+    match m.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(ApiError::INVALID),
+    }
+}
+
+fn required_str(m: &Map<String, Value>, key: &str) -> Result<String, ApiError> {
+    str_field(m, key)?.ok_or(ApiError::INVALID)
 }
 
 /// The idempotency key: the `Idempotency-Key` header, else the body field, else a fresh one.
@@ -467,13 +490,6 @@ async fn deployment_get(
         .ok_or(ApiError::NOT_FOUND)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeployBody {
-    digest: String,
-    idempotency_key: Option<String>,
-}
-
 async fn deploy_post(
     State(st): State<AppState>,
     peer: Peer,
@@ -485,9 +501,13 @@ async fn deploy_post(
     let id = parse_id(&id)?;
     let resource = format!("app:{id}");
     allow(&st, &p, Action::ManageApps, &resource).await?;
-    let req: DeployBody = parse_body(&body)?;
-    let digest = Digest::parse(req.digest.trim()).map_err(|_| ApiError::INVALID_DIGEST)?;
-    let key = pick_key(idempotency_header(&headers), req.idempotency_key)?;
+    let req = parse_object(&body, &["digest", "idempotency_key"])?;
+    let digest = Digest::parse(required_str(&req, "digest")?.trim())
+        .map_err(|_| ApiError::INVALID_DIGEST)?;
+    let key = pick_key(
+        idempotency_header(&headers),
+        str_field(&req, "idempotency_key")?,
+    )?;
     let (app, server) = load_app(&st, id).await?;
     match apps::begin_deployment(&st.pool, id, digest.as_str(), &key, p.user).await {
         Ok(Begin::Started(dep)) => {
@@ -521,13 +541,6 @@ async fn deploy_post(
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RollbackBody {
-    deployment: String,
-    idempotency_key: Option<String>,
-}
-
 async fn rollback_post(
     State(st): State<AppState>,
     peer: Peer,
@@ -539,9 +552,13 @@ async fn rollback_post(
     let id = parse_id(&id)?;
     let resource = format!("app:{id}");
     allow(&st, &p, Action::ManageApps, &resource).await?;
-    let req: RollbackBody = parse_body(&body)?;
-    let target = Uuid::parse_str(req.deployment.trim()).map_err(|_| ApiError::INVALID)?;
-    let key = pick_key(idempotency_header(&headers), req.idempotency_key)?;
+    let req = parse_object(&body, &["deployment", "idempotency_key"])?;
+    let target =
+        Uuid::parse_str(required_str(&req, "deployment")?.trim()).map_err(|_| ApiError::INVALID)?;
+    let key = pick_key(
+        idempotency_header(&headers),
+        str_field(&req, "idempotency_key")?,
+    )?;
     let (app, server) = load_app(&st, id).await?;
     let targets = apps::list_rollback_targets(&st.pool, id, 50)
         .await
@@ -665,10 +682,18 @@ mod tests {
 
     #[test]
     fn bodies_with_unknown_fields_or_bad_json_are_refused() {
-        assert!(parse_body::<DeployBody>(br#"{"digest":"sha256:ab"}"#).is_ok());
-        assert!(parse_body::<DeployBody>(br#"{"digest":"x","extra":1}"#).is_err());
-        assert!(parse_body::<DeployBody>(b"not json").is_err());
-        assert!(parse_body::<DeployBody>(b"{}").is_err());
+        let keys = ["digest", "idempotency_key"];
+        let ok = parse_object(br#"{"digest":"sha256:ab"}"#, &keys).unwrap();
+        assert_eq!(required_str(&ok, "digest").unwrap(), "sha256:ab");
+        assert_eq!(str_field(&ok, "idempotency_key").unwrap(), None);
+        assert!(parse_object(br#"{"digest":"x","extra":1}"#, &keys).is_err());
+        assert!(parse_object(b"not json", &keys).is_err());
+        assert!(parse_object(b"[]", &keys).is_err());
+        let empty = parse_object(b"{}", &keys).unwrap();
+        assert!(required_str(&empty, "digest").is_err());
+        let num = parse_object(br#"{"digest":5}"#, &keys).unwrap();
+        assert!(required_str(&num, "digest").is_err());
+        assert!(parse_object(&vec![b' '; MAX_BODY + 1], &keys).is_err());
     }
 
     #[test]
