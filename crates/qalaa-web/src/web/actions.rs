@@ -68,3 +68,4 @@ pub const LOGS_FOLLOW: &str = "logs.follow";
 pub const TOKEN_CREATE: &str = "token.create";
 pub const TOKEN_REVOKE: &str = "token.revoke";
 pub const TOKEN_DENIED: &str = "token.denied";
+pub const ACTIVITY_EXPORT: &str = "activity.export";
