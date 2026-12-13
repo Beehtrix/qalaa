@@ -20,6 +20,10 @@ async fn summary(st: &AppState) -> Result<HomeSummary, sqlx::Error> {
         apps: apps::list_apps(&st.pool).await?.len(),
         backup_targets: backups::list_targets(&st.pool).await?.len(),
         users: store::list_users(&st.pool).await?.len(),
+        // Follow-up: count firing monitors and stale backup targets here. The
+        // rules and their text are in qalaa-core; the queries are separate.
+        monitors_firing: 0,
+        stale_backup_targets: 0,
     })
 }
 
