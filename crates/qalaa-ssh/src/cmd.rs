@@ -118,8 +118,7 @@ pub const LIST_RUNNING: &str = "docker ps --format '{{.Names}}'";
 
 /// Name, image, the `qalaa.managed` label, published ports and status of every
 /// running container, tab separated.
-pub const LIST_ALL: &str =
-    "docker ps --format '{{.Names}}\t{{.Image}}\t{{.Label \"qalaa.managed\"}}\t{{.Ports}}\t{{.Status}}'";
+pub const LIST_ALL: &str = "docker ps --format '{{.Names}}\t{{.Image}}\t{{.Label \"qalaa.managed\"}}\t{{.Ports}}\t{{.Status}}'";
 
 /// A command and the bytes to send on its stdin.
 pub struct Start {
