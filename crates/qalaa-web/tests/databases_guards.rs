@@ -12,7 +12,7 @@ use qalaa_core::auth::crypto::SecretBox;
 use qalaa_core::i18n::Locale;
 use qalaa_core::role::Role;
 use qalaa_core::store::{SessionInfo, Stage};
-use qalaa_web::web::{AppState, Authed, Config, Ctx, app, routes};
+use qalaa_web::web::{AppState, Authed, Config, Ctx, routes};
 use tower::ServiceExt;
 use uuid::Uuid;
 
