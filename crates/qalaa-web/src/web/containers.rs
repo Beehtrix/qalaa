@@ -28,16 +28,21 @@ fn render(l: Locale, found: &[Discovered]) -> String {
         .iter()
         .map(|d| {
             format!(
-                "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td></tr>",
+                "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td>\
+                 <td class=\"mono\">{}</td><td>{}</td></tr>",
                 esc(&d.name),
-                esc(&d.image)
+                esc(&d.image),
+                esc(&d.ports),
+                esc(&d.status)
             )
         })
         .collect();
     format!(
-        "{intro}<table><thead><tr><th>{}</th><th>{}</th></tr></thead><tbody>{rows}</tbody></table>",
+        "{intro}<table><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>{rows}</tbody></table>",
         esc(&t(l, "containers.col.name")),
         esc(&t(l, "containers.col.image")),
+        esc(&t(l, "containers.col.ports")),
+        esc(&t(l, "containers.col.status")),
     )
 }
 
@@ -79,10 +84,16 @@ mod tests {
         let d = Discovered {
             name: "web".into(),
             image: "<img>".into(),
+            ports: "<b>".into(),
+            status: "<i>".into(),
         };
         let html = render(Locale::En, &[d]);
         assert!(html.contains("&lt;img&gt;"));
         assert!(!html.contains("<img>"));
+        assert!(html.contains("&lt;b&gt;"));
+        assert!(!html.contains("<b>"));
+        assert!(html.contains("&lt;i&gt;"));
+        assert!(!html.contains("<i>"));
     }
 
     #[test]

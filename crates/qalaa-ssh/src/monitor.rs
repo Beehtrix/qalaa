@@ -59,6 +59,21 @@ fn limit(probes: usize) -> Duration {
 pub struct Discovered {
     pub name: String,
     pub image: String,
+    /// Published ports as `docker ps` prints them, for example `0.0.0.0:80->80/tcp`.
+    pub ports: String,
+    /// Status line, for example `Up 3 hours` or `Up 2 minutes (healthy)`.
+    pub status: String,
+}
+
+/// Text from `docker ps` that is safe to show: trimmed, without control
+/// characters, and no longer than 256 bytes. Anything else becomes empty, which
+/// the page shows as an empty cell rather than a broken one.
+fn clean_field(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() > 256 || trimmed.chars().any(|c| c.is_control()) {
+        return String::new();
+    }
+    trimmed.to_owned()
 }
 
 /// Parses `cmd::LIST_ALL` output. Containers labelled `qalaa.managed=true` are left out,
@@ -69,6 +84,8 @@ pub fn parse_unmanaged(out: &str) -> Vec<Discovered> {
         .filter_map(|line| {
             let mut f = line.split('\t');
             let (name, image, label) = (f.next()?.trim(), f.next()?.trim(), f.next().unwrap_or(""));
+            let ports = clean_field(f.next().unwrap_or(""));
+            let status = clean_field(f.next().unwrap_or(""));
             let ok = cmd::valid_container(name)
                 && !image.is_empty()
                 && image.len() <= 256
@@ -76,6 +93,8 @@ pub fn parse_unmanaged(out: &str) -> Vec<Discovered> {
             ok.then(|| Discovered {
                 name: name.to_owned(),
                 image: image.to_owned(),
+                ports,
+                status,
             })
         })
         .collect();
@@ -115,6 +134,33 @@ impl SshDocker {
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn ports_and_status_are_parsed() {
+        let out = "web\tnginx:1\t\t0.0.0.0:80->80/tcp\tUp 3 hours\n";
+        let found = parse_unmanaged(out);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].ports, "0.0.0.0:80->80/tcp");
+        assert_eq!(found[0].status, "Up 3 hours");
+    }
+
+    #[test]
+    fn a_missing_ports_and_status_column_gives_empty_fields() {
+        let found = parse_unmanaged("web\tnginx:1\t\n");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ports.is_empty());
+        assert!(found[0].status.is_empty());
+    }
+
+    #[test]
+    fn oversized_or_control_ports_and_status_are_dropped() {
+        let long = "9".repeat(300);
+        let out = format!("web\tnginx:1\t\t{long}\tUp 3 hours\u{7}\n");
+        let found = parse_unmanaged(&out);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ports.is_empty(), "oversized ports kept");
+        assert!(found[0].status.is_empty(), "control characters kept");
+    }
 
     #[test]
     fn managed_and_malformed_containers_are_not_discovered() {

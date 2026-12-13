@@ -693,6 +693,8 @@
   "containers.empty": "لا توجد حاويات غير مُدارة.",
   "containers.col.name": "الاسم",
   "containers.col.image": "الصورة",
+  "containers.col.ports": "المنافذ",
+  "containers.col.status": "الحالة",
   "containers.error": "تعذر عرض الحاويات من الخادم",
   "servers.containers": "الحاويات"
 }

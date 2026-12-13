@@ -693,6 +693,8 @@
   "containers.empty": "No unmanaged containers.",
   "containers.col.name": "Name",
   "containers.col.image": "Image",
+  "containers.col.ports": "Ports",
+  "containers.col.status": "Status",
   "containers.error": "The containers could not be listed from the server",
   "servers.containers": "Containers"
 }
