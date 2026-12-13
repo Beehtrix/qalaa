@@ -129,6 +129,7 @@ mod tests {
             apps: 1,
             backup_targets: 1,
             users: 2,
+            ..HomeSummary::default()
         };
         let html = render(Locale::En, &s);
         assert!(html.contains("Nothing needs a look."));
