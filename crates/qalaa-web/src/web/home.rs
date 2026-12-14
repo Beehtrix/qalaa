@@ -1,5 +1,7 @@
 //! The home page: counts, what needs a look, and the setup guide.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -14,16 +16,37 @@ use super::ctx::Ctx;
 use super::html::{alert, esc, page};
 use super::state::AppState;
 
+/// A backup target is stale when it is switched on and its next run is in the
+/// past, so the scheduler has missed it. A disabled target never counts: nothing
+/// was due.
+fn is_stale(enabled: bool, next_run_at: i64, now: i64) -> bool {
+    enabled && next_run_at < now
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
 async fn summary(st: &AppState) -> Result<HomeSummary, sqlx::Error> {
+    let targets = backups::list_targets(&st.pool).await?;
+    let now = now_secs();
     Ok(HomeSummary {
         servers: store::list_server_records(&st.pool).await?.len(),
         apps: apps::list_apps(&st.pool).await?.len(),
-        backup_targets: backups::list_targets(&st.pool).await?.len(),
+        backup_targets: targets.len(),
         users: store::list_users(&st.pool).await?.len(),
-        // Follow-up: count firing monitors and stale backup targets here. The
-        // rules and their text are in qalaa-core; the queries are separate.
-        monitors_firing: 0,
-        stale_backup_targets: 0,
+        // firing_targets() is the query the monitors page already uses, so the
+        // count and the page cannot disagree about what is firing.
+        monitors_firing: qalaa_core::monitor::store::firing_targets(&st.pool)
+            .await?
+            .len(),
+        stale_backup_targets: targets
+            .iter()
+            .filter(|t| is_stale(t.enabled, t.next_run_at, now))
+            .count(),
     })
 }
 
@@ -141,5 +164,27 @@ mod tests {
         let html = render(Locale::Ar, &HomeSummary::default());
         let key_prefix = ["home", "."].concat();
         assert!(!html.contains(&key_prefix));
+    }
+}
+
+#[cfg(test)]
+mod stale_tests {
+    use super::is_stale;
+
+    #[test]
+    fn an_enabled_target_past_its_next_run_is_stale() {
+        assert!(is_stale(true, 100, 101));
+        assert!(is_stale(true, 100, 1000));
+    }
+
+    #[test]
+    fn a_target_that_is_not_due_yet_is_not_stale() {
+        assert!(!is_stale(true, 101, 100));
+        assert!(!is_stale(true, 100, 100));
+    }
+
+    #[test]
+    fn a_disabled_target_never_counts_as_stale() {
+        assert!(!is_stale(false, 1, 1000));
     }
 }
