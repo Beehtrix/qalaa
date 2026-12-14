@@ -39,9 +39,12 @@ Implemented and covered by unit tests (not yet run against a real production ser
 - [x] Backups to local disk and S3-compatible storage with restore drills, encrypted audit export
 - [x] Monitoring, alerts (email, webhook, chat channels) and log viewing
 - [x] Owner-only container terminal with every session audited
+- [x] Adopt a container that already runs on a server as an app. Registration only: the container is not stopped, renamed or relabelled, its env is not read, and the first deploy replaces it
+- [x] Opt-in public status page for the apps you choose: state, 90 day uptime and recent incidents, no login, nothing internal ([docs/monitoring.md](docs/monitoring.md#public-status-page))
+- [x] Import apps from a Coolify or Dokploy export: preview first, registration only (nothing deployed or fetched), env values sealed, safe to repeat ([docs/import.md](docs/import.md))
 - [x] Arabic (RTL) and English, with a CI check for missing translation keys
 
-Planned: adopting containers that already run on a server, import from other panels, a public status page, workspace as code, an API.
+Planned: workspace as code, an API.
 
 ## Architecture
 
@@ -99,6 +102,7 @@ cargo leptos watch -p qalaa-web     # http://127.0.0.1:3000 (English at /en)
 ```
 
 All environment variables are listed in [docs/configuration.md](docs/configuration.md).
+Local Postgres setup and test commands are documented in [docs/development.md](docs/development.md).
 
 Optional email alert (one mail when a deploy or rollback fails, at most one per app per 10 minutes). These are environment variables only, never set in the UI:
 

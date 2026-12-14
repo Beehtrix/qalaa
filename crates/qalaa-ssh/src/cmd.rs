@@ -45,7 +45,7 @@ fn container(name: &str) -> Result<String, RuntimeError> {
     }
 }
 
-fn image(reference: &str) -> Result<String, RuntimeError> {
+pub(crate) fn image(reference: &str) -> Result<String, RuntimeError> {
     let (repo, digest) = reference.split_once('@').ok_or_else(|| bad("image"))?;
     ImageRepo::parse(repo).map_err(|_| bad("image"))?;
     Digest::parse(digest).map_err(|_| bad("image"))?;
@@ -116,9 +116,29 @@ pub fn exec_shell(name: &str) -> Result<String, RuntimeError> {
 /// Names of the running containers, one per line.
 pub const LIST_RUNNING: &str = "docker ps --format '{{.Names}}'";
 
-/// Name, image and the `qalaa.managed` label of every running container, tab separated.
-pub const LIST_ALL: &str =
-    "docker ps --format '{{.Names}}\t{{.Image}}\t{{.Label \"qalaa.managed\"}}'";
+/// Name, image, the `qalaa.managed` label, published ports and status of every
+/// running container, tab separated.
+pub const LIST_ALL: &str = "docker ps --format '{{.Names}}\t{{.Image}}\t{{.Label \"qalaa.managed\"}}\t{{.Ports}}\t{{.Status}}'";
+
+/// Go templates for `inspect_adopt`: exposed ports, repo digests of the image, image id.
+const FMT_PORTS: &str = "{{range $p, $v := .Config.ExposedPorts}}{{println $p}}{{end}}";
+const FMT_DIGESTS: &str = "{{range .RepoDigests}}{{println .}}{{end}}";
+const FMT_IMAGE: &str = "{{.Image}}";
+
+/// Read only. Prints `@@ports` and the exposed ports of one container, then `@@digests`
+/// and the repo digests of its image. Any failing step ends the script with its status.
+/// The only dynamic part is the container name, validated and quoted.
+pub fn inspect_adopt(name: &str) -> Result<String, RuntimeError> {
+    Ok(format!(
+        "set -e; n={}; echo '@@ports'; docker inspect --format {} \"$n\"; \
+         echo '@@digests'; img=$(docker inspect --format {} \"$n\"); \
+         docker image inspect --format {} \"$img\"",
+        container(name)?,
+        quote(FMT_PORTS),
+        quote(FMT_IMAGE),
+        quote(FMT_DIGESTS),
+    ))
+}
 
 /// A command and the bytes to send on its stdin.
 pub struct Start {
@@ -236,6 +256,25 @@ mod tests {
         assert_eq!(parse_tail(Some("2000")), Some(2000));
         for bad in ["0", "2001", "-5", "1e3", "+5", "abc", "99999999999", "5;id"] {
             assert_eq!(parse_tail(Some(bad)), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_adopt_inspect_is_read_only_quoted_and_refuses_bad_names() {
+        let s = inspect_adopt("web-1").unwrap();
+        assert!(s.starts_with("set -e; n='web-1';"));
+        assert!(s.contains("docker inspect --format") && s.contains("docker image inspect"));
+        for write in [
+            "docker stop",
+            "docker rm",
+            "docker rename",
+            "docker run",
+            "label",
+        ] {
+            assert!(!s.contains(write), "{write}");
+        }
+        for bad in ["a; id", "$(id)", "", "-rf", "a b", "`id`"] {
+            assert!(inspect_adopt(bad).is_err(), "{bad:?}");
         }
     }
 

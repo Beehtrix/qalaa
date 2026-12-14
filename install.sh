@@ -34,6 +34,38 @@ SVC_USER="qalaa"
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+usage() {
+  cat <<EOF
+Qalaa installer for Linux (x86_64 and aarch64) with systemd.
+
+It downloads the latest release, checks its SHA256 and, when cosign is
+present, its signature, then installs qalaa-web and qalaa-proxy, creates
+the qalaa system user and the systemd unit. It does not start the unit.
+
+Usage:
+  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sudo sh
+  sudo sh install.sh
+
+Options:
+  -h, --help   print this text and exit 0
+
+Optional environment:
+  QALAA_VERSION          release tag to install, such as v0.1.0 (default: latest release)
+  QALAA_INSTALL_DIR      where the binaries go (default $INSTALL_DIR)
+  QALAA_REQUIRE_COSIGN   set to 1 to fail when cosign is missing instead of skipping
+
+Safe to run again: it upgrades the binaries and rewrites the unit file, and
+leaves the env file, the key and the data alone. QALAA_DATABASE_URL must be
+set in $ENV_FILE before the service can start.
+EOF
+}
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+  "") ;;
+  *) printf 'error: unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+esac
+
 [ "$(uname -s)" = "Linux" ] || die "Qalaa installs on Linux only."
 [ "$(id -u)" -eq 0 ] || die "run as root, for example: curl -fsSL <url> | sudo sh"
 

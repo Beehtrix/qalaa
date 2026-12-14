@@ -4,6 +4,7 @@ mod actions;
 mod activity;
 mod alerts;
 mod alerts_page;
+mod api;
 mod appearance;
 mod apps;
 mod audit_export;
@@ -15,12 +16,14 @@ mod builds;
 mod common;
 mod containers;
 mod ctx;
+mod databases;
 mod deploy;
 mod domains;
 mod health;
 mod home;
 mod hooks;
 mod html;
+mod import;
 mod logs;
 mod monitor_notify;
 mod monitor_worker;
@@ -33,8 +36,10 @@ mod secrets;
 mod servers;
 mod sparkline;
 mod state;
+mod status;
 mod templates;
 mod terminal;
+mod tokens;
 mod users;
 
 use axum::Router;
@@ -53,6 +58,10 @@ pub fn routes() -> Router<AppState> {
         .route("/activity", get(activity::get))
         .route("/activity.csv", get(activity::csv_get))
         .route("/servers/{id}/containers", get(containers::get))
+        .route(
+            "/servers/{id}/containers/adopt",
+            post(containers::adopt_post),
+        )
         .route("/home", get(home::get))
         .route("/setup", get(auth::setup_get).post(auth::setup_post))
         .route("/login", get(auth::login_get).post(auth::login_post))
@@ -92,8 +101,20 @@ pub fn routes() -> Router<AppState> {
         .route("/backups/restores/{id}", get(restore::status_get))
         .route("/backups/audit", get(backups::audit_get))
         .route("/backups/audit/run", post(backups::audit_run_post))
+        .route("/databases", get(databases::list_get))
+        .route(
+            "/databases/new",
+            get(databases::new_get).post(databases::new_post),
+        )
+        .route("/databases/{id}/backup", post(databases::backup_post))
+        .route(
+            "/databases/{id}/delete",
+            get(databases::delete_get).post(databases::delete_post),
+        )
         .route("/apps", get(apps::list_get))
         .route("/apps/new", get(apps::new_get).post(apps::new_post))
+        .route("/apps/import", get(import::get).post(import::preview_post))
+        .route("/apps/import/apply", post(import::apply_post))
         .route("/apps/templates", get(templates::list_get))
         .route("/apps/{id}", get(apps::detail_get))
         .route("/apps/logs.js", get(logs::script_get))
@@ -139,6 +160,7 @@ pub fn routes() -> Router<AppState> {
             post(monitoring::rule_delete_post),
         )
         .route("/monitoring/history", get(monitoring::history_get))
+        .route("/status", get(status::admin_get).post(status::admin_post))
         .route("/terminal", get(terminal::servers_get))
         .route("/terminal/term.js", get(terminal::script_get))
         .route("/terminal/reauth", post(terminal::reauth_post))
@@ -158,6 +180,11 @@ pub fn routes() -> Router<AppState> {
             post(domains::remove_post),
         )
         .route("/apps/{id}/proxy/apply", post(domains::apply_post))
+        .route(
+            "/settings/tokens",
+            get(tokens::get).post(tokens::create_post),
+        )
+        .route("/settings/tokens/{id}/revoke", post(tokens::revoke_post))
         .route("/users", get(users::users_get))
         .route("/users/invite", post(users::invite_post))
         .route("/users/{id}/role", post(users::role_post))
@@ -167,18 +194,22 @@ pub fn routes() -> Router<AppState> {
         )
 }
 
-/// The push webhook. It sits outside the session and CSRF middleware on purpose: a git
+/// The push webhook and the public status page. They sit outside the session and CSRF middleware on purpose: a git
 /// host has no cookie, and the HMAC signature is checked by the handler itself.
 pub fn hook_routes() -> Router<AppState> {
-    Router::new().route("/hooks/git/{app}", post(hooks::git_post))
+    Router::new()
+        .route("/hooks/git/{app}", post(hooks::git_post))
+        .route("/status/{slug}", get(status::public_get))
 }
 
 /// The panel with session, CSRF and security headers applied to every route, plus the
-/// webhook route, which has its own signature check.
+/// webhook route, which has its own signature check, and `/api/v1`, which accepts only a
+/// bearer token and never reads a cookie.
 pub fn app(state: AppState) -> Router {
     routes()
         .layer(middleware::from_fn_with_state(state.clone(), ctx::ctx_mw))
         .merge(hook_routes())
+        .merge(api::routes())
         .with_state(state)
 }
 

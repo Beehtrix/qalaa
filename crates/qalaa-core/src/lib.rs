@@ -6,6 +6,7 @@ pub mod appearance;
 pub mod backup;
 pub mod build;
 pub mod build_flow;
+pub mod database;
 pub mod deploy;
 pub mod home;
 pub mod i18n;
@@ -15,8 +16,13 @@ pub mod role;
 pub mod runtime;
 pub mod secret;
 pub mod server;
+pub mod status;
 pub mod templates;
 
+#[cfg(feature = "db")]
+pub mod adopt;
+#[cfg(feature = "db")]
+pub mod api_token;
 #[cfg(feature = "db")]
 pub mod app_env;
 #[cfg(feature = "db")]
@@ -30,6 +36,8 @@ pub mod backups;
 #[cfg(feature = "db")]
 pub mod builds;
 #[cfg(feature = "db")]
+pub mod database_store;
+#[cfg(feature = "db")]
 pub mod db;
 #[cfg(feature = "db")]
 pub mod deploy_flow;
@@ -38,9 +46,13 @@ pub mod health_store;
 #[cfg(feature = "db")]
 pub mod hook;
 #[cfg(feature = "db")]
+pub mod import;
+#[cfg(feature = "db")]
 pub mod proxy_apply;
 #[cfg(feature = "db")]
 pub mod proxy_store;
+#[cfg(feature = "db")]
+pub mod status_store;
 #[cfg(feature = "db")]
 pub mod store;
 #[cfg(feature = "db")]
